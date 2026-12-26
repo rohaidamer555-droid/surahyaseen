@@ -49,7 +49,7 @@ a.btn{display:inline-flex;align-items:center;text-decoration:none;color:inherit}
 .bism{font:400 calc(var(--ar)*1.05)/2 'Amiri Quran',serif;text-align:center;margin:18px 0 6px;direction:rtl}
 .juz{text-align:center;color:var(--gold);font:700 15px Amiri,serif;margin:26px 0 6px;letter-spacing:.02em}
 .juz::before,.juz::after{content:"";display:inline-block;width:48px;height:1px;background:var(--gold);vertical-align:middle;margin:0 10px;opacity:.5}
-.v{padding:18px 4px 16px;border-bottom:1px solid var(--line);content-visibility:auto;contain-intrinsic-size:auto 220px;scroll-margin-top:70px;border-radius:10px;transition:background .3s}
+.v{padding:18px 4px 16px;border-bottom:1px solid var(--line);content-visibility:auto;contain-intrinsic-size:auto 220px;scroll-margin-top:calc(var(--bar,62px) + 8px);border-radius:10px;transition:background .3s}
 .v.on{background:var(--hl)}
 .vh{display:flex;align-items:center;gap:8px;margin-bottom:6px}
 .num{font:600 13px system-ui,sans-serif;color:var(--gold)}
@@ -192,7 +192,7 @@ function playVerse(n,scroll){
   document.querySelectorAll('.v.on').forEach(x=>x.classList.remove('on'));
   cur=n;
   const el=$('v'+n);el.classList.add('on');
-  if(scroll)el.scrollIntoView({behavior:'smooth',block:'start'});
+  if(scroll)bring(el,true);
   startVerse();
   $('player').classList.add('show');
   saveSpot(n);setIcons();
@@ -240,9 +240,28 @@ wAud.addEventListener('ended',()=>{if(wAud.src.startsWith('blob:'))stopWord()});
 
 /* reading spot */
 function saveSpot(n){store.set('spot',n)}
-let spotT;
-const io=new IntersectionObserver(es=>{for(const e of es)if(e.isIntersecting){clearTimeout(spotT);const n=+e.target.dataset.n;spotT=setTimeout(()=>saveSpot(n),800)}},{rootMargin:'-30% 0px -60% 0px'});
-function goTo(n){n=Math.min(83,Math.max(1,n|0));const el=$('v'+n);if(el)el.scrollIntoView({block:'start'})}
+// the verse being read is the first one in a narrow band, a third of the way down the screen
+let spotT,near=0;const band=new Set();
+const io=new IntersectionObserver(es=>{
+  for(const e of es)band[e.isIntersecting?'add':'delete'](+e.target.dataset.n);
+  if(band.size)near=Math.min(...band);
+  clearTimeout(spotT);if(near)spotT=setTimeout(()=>saveSpot(near),800);
+},{rootMargin:'-30% 0px -60% 0px'});
+function goTo(n){n=Math.min(83,Math.max(1,n|0));const el=$('v'+n);if(el)bring(el)}
+/* going to a verse. Verses that were never on the screen only have a guessed height, so it looks again until the place is right, or until the reader scrolls */
+let way=0;for(const e of ['wheel','touchstart','pointerdown','keydown'])addEventListener(e,()=>{way++},{passive:true});
+function bring(el,smooth){
+  const my=++way,put=()=>el.scrollIntoView({behavior:smooth?'smooth':'auto',block:'start'});let y,again=3;
+  const hold=(times=25)=>{if(my!==way||!times)return;put();setTimeout(hold,60,times-1)};
+  const look=()=>{
+    if(my!==way)return;
+    const was=y;y=Math.round(el.getBoundingClientRect().top);
+    if(y===was){if(!again--||Math.abs(y-parseFloat(getComputedStyle(el).scrollMarginTop))<3)return;put()} // it stands still, but not in the right place
+    setTimeout(look,120);
+  };
+  if(smooth){put();setTimeout(look,200)}else{hold();document.fonts.ready.then(()=>hold())}
+}
+new ResizeObserver(()=>root.style.setProperty('--bar',document.querySelector('.bar').offsetHeight+'px')).observe(document.querySelector('.bar')); // the height of the top buttons
 
 /* events */
 document.addEventListener('click',e=>{
